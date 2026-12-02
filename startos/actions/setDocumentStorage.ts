@@ -1,8 +1,11 @@
-import { dependencies } from '../dependencies'
-import { storeJson } from '../fileModels/store.json'
+import { T } from '@start9labs/start-sdk'
+import {
+  requireFilebrowserQuantum,
+  withNextexplorerLocation,
+} from '../dependencies'
+import { storeJson, type StoreShape } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
-import { T } from '@start9labs/start-sdk'
 import {
   assertSeparateHubFolders,
   cleanFolder,
@@ -17,61 +20,67 @@ import {
   mediaFolderOf,
   mediaRoot,
 } from '../utils'
-import { ensureNextexplorerLocation } from './setConsumeFolder'
 
 const { InputSpec, Value, Variants } = sdk
 
-export const inputSpec = InputSpec.of({
-  source: Value.union({
-    name: i18n('Document Storage'),
-    description: i18n(
-      'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.',
-    ),
-    default: 'local',
-    variants: Variants.of({
-      local: {
-        name: i18n('Local (default)'),
-        spec: InputSpec.of({}),
-      },
-      filebrowser: {
-        name: i18n('FileBrowser Quantum'),
-        spec: InputSpec.of({
-          subfolder: Value.text({
-            name: i18n('FileBrowser Quantum Subfolder'),
-            description: i18n(
-              'Folder inside FileBrowser Quantum that holds the documents. Created automatically; FileBrowser Quantum must be installed. Use a folder no one else writes to.',
-            ),
-            default: defaultStorageSubfolder,
-            required: true,
-            placeholder: defaultStorageSubfolder,
-            patterns: [
-              {
-                regex: '^(?!(.*/)?\\.\\.(/|$))(?=.*[^./\\s]).*$',
-                description: i18n(
-                  'Must name a folder inside FileBrowser Quantum, without ".."',
-                ),
-              },
-            ],
+// Unselected variants use spec defaults, not the action prefill.
+function inputSpec(
+  source: StoreShape['storageSource'],
+  subfolder: string | null,
+  location: string,
+) {
+  return InputSpec.of({
+    source: Value.union({
+      name: i18n('Document Storage'),
+      description: i18n(
+        'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.',
+      ),
+      default: source,
+      variants: Variants.of({
+        local: {
+          name: i18n('Local (default)'),
+          spec: InputSpec.of({}),
+        },
+        filebrowser: {
+          name: i18n('FileBrowser Quantum'),
+          spec: InputSpec.of({
+            subfolder: Value.text({
+              name: i18n('FileBrowser Quantum Subfolder'),
+              description: i18n(
+                'Folder inside FileBrowser Quantum that holds the documents. Created automatically; FileBrowser Quantum must be installed. Use a folder no one else writes to.',
+              ),
+              default: subfolder,
+              required: true,
+              placeholder: subfolder,
+              patterns: [
+                {
+                  regex: '^(?!(.*/)?\\.\\.(/|$))(?=.*[^./\\s]).*$',
+                  description: i18n(
+                    'Must name a folder inside FileBrowser Quantum, without ".."',
+                  ),
+                },
+              ],
+            }),
           }),
-        }),
-      },
-      nextexplorer: {
-        name: i18n('NextExplorer'),
-        spec: InputSpec.of({
-          location: Value.text({
-            name: i18n('NextExplorer Location'),
-            description: i18n(
-              'Path in NextExplorer that holds the documents. Its first folder is the NextExplorer location, such as Files, and is added to NextExplorer if it does not exist; NextExplorer must be installed. Use a folder no one else writes to.',
-            ),
-            default: defaultStorageLocation,
-            required: true,
-            placeholder: defaultStorageLocation,
+        },
+        nextexplorer: {
+          name: i18n('NextExplorer'),
+          spec: InputSpec.of({
+            location: Value.text({
+              name: i18n('NextExplorer Location'),
+              description: i18n(
+                'Path in NextExplorer that holds the documents. Its first folder is the NextExplorer location, such as Files, and is added to NextExplorer if it does not exist; NextExplorer must be installed. Use a folder no one else writes to.',
+              ),
+              default: location,
+              required: true,
+              placeholder: defaultStorageLocation,
+            }),
           }),
-        }),
-      },
+        },
+      }),
     }),
-  }),
-})
+  })
+}
 
 export const setDocumentStorage = sdk.Action.withInput(
   'set-document-storage',
@@ -89,35 +98,32 @@ export const setDocumentStorage = sdk.Action.withInput(
     visibility: 'enabled',
   }),
 
-  inputSpec,
-
   async () => {
     const store = await storeJson.read().once()
-    const savedSubfolder =
-      store?.storageFilebrowserSubfolder ?? defaultStorageSubfolder
+    const source = store?.storageSource ?? 'local'
+    const consume = store ? consumeFolderOf(store) : null
+    const savedSubfolder = store?.storageFilebrowserSubfolder
+    const candidates = [
+      savedSubfolder,
+      defaultStorageSubfolder,
+      fallbackStorageSubfolder,
+    ]
     const subfolder =
-      store?.storageSource !== 'filebrowser' &&
-      foldersOverlap(store ? consumeFolderOf(store) : null, {
-        source: 'filebrowser',
-        subfolder: savedSubfolder,
-      })
-        ? fallbackStorageSubfolder
-        : savedSubfolder
+      source === 'filebrowser'
+        ? (savedSubfolder ?? defaultStorageSubfolder)
+        : (candidates.find(
+            (subfolder) =>
+              subfolder &&
+              !foldersOverlap(consume, { source: 'filebrowser', subfolder }),
+          ) ?? null)
     const location =
-      store?.storageNextexplorerLocation ?? defaultStorageLocation
-    const other = {
-      filebrowser: { subfolder },
-      nextexplorer: { location },
-    }
-    return {
-      source:
-        store?.storageSource === 'filebrowser'
-          ? { selection: 'filebrowser' as const, value: { subfolder }, other }
-          : store?.storageSource === 'nextexplorer'
-            ? { selection: 'nextexplorer' as const, value: { location }, other }
-            : { selection: 'local' as const, value: {}, other },
-    }
+      store?.storageSource === 'nextexplorer'
+        ? store.storageNextexplorerLocation
+        : defaultStorageLocation
+    return inputSpec(source, subfolder, location)
   },
+
+  async () => null,
 
   async ({ effects, input }) => {
     const store = await storeJson.read().once()
@@ -144,15 +150,7 @@ export const setDocumentStorage = sdk.Action.withInput(
         ),
       )
     }
-    if (
-      to?.source === 'filebrowser' &&
-      !(await sdk.getInstalledPackages(effects)).includes('filebrowser')
-    ) {
-      throw new Error(i18n('Install FileBrowser Quantum first'))
-    }
-    if (to?.source === 'nextexplorer') {
-      await ensureNextexplorerLocation(effects, locationOf(to.location))
-    }
+    if (to?.source === 'filebrowser') await requireFilebrowserQuantum(effects)
 
     const writeStore = () =>
       storeJson.merge(effects, {
@@ -165,16 +163,18 @@ export const setDocumentStorage = sdk.Action.withInput(
           : {}),
       })
 
-    let moved: Moved
-    try {
-      moved = unchanged
-        ? 'none'
-        : await moveMediaRoot(effects, from, to, writeStore)
-      if (moved === 'none') await writeStore()
-    } catch (e) {
-      await dependencies.init(effects)
-      throw e
+    const move = async (): Promise<Moved> => {
+      if (!unchanged) {
+        const moved = await moveMediaRoot(effects, from, to, writeStore)
+        if (moved !== 'none') return moved
+      }
+      await writeStore()
+      return 'none'
     }
+    const moved =
+      to?.source === 'nextexplorer'
+        ? await withNextexplorerLocation(effects, locationOf(to.location), move)
+        : await move()
 
     return {
       version: '1',
@@ -183,9 +183,13 @@ export const setDocumentStorage = sdk.Action.withInput(
         moved === 'moved'
           ? i18n('Document storage updated and existing documents moved.')
           : moved === 'leftover'
-            ? i18n(
-                'Document storage updated and existing documents moved, but the previous folder could not be emptied. Empty it before choosing it again.',
-              )
+            ? from === null
+              ? i18n(
+                  'Document storage updated and existing documents moved, but the previous Local folder could not be emptied. Contact support before switching back to Local.',
+                )
+              : i18n(
+                  'Document storage updated and existing documents moved, but the previous folder could not be emptied. Empty it before choosing it again.',
+                )
             : i18n('Document storage updated.'),
       result: null,
     }

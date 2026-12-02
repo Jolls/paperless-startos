@@ -82,6 +82,8 @@ export default {
     77: 'Establece el servidor a través del cual Paperless-ngx envía correo: acciones de correo de los flujos de trabajo, envío de documentos por correo y restablecimiento de contraseñas.',
     78: 'Instala FileBrowser Quantum primero',
     79: 'Almacenamiento de documentos actualizado y documentos existentes movidos, pero no se pudo vaciar la carpeta anterior. Vacíala antes de volver a elegirla.',
+    80: 'Actualiza FileBrowser Quantum a una versión compatible o cambia a ella primero.',
+    81: 'Se actualizó el almacenamiento y se movieron los documentos, pero no se pudo vaciar la carpeta local anterior. Contacta con el soporte antes de volver al almacenamiento local.',
   },
   de_DE: {
     0: 'Aufgaben-Broker',
@@ -164,6 +166,8 @@ export default {
     77: 'Legt den Server fest, über den Paperless-ngx E-Mails versendet: E-Mail-Aktionen in Workflows, Versand von Dokumenten per E-Mail und Passwort-Zurücksetzungen.',
     78: 'Installieren Sie zuerst FileBrowser Quantum',
     79: 'Dokumentenspeicher aktualisiert und vorhandene Dokumente verschoben, aber der vorherige Ordner konnte nicht geleert werden. Leeren Sie ihn, bevor Sie ihn erneut auswählen.',
+    80: 'Aktualisieren Sie FileBrowser Quantum zuerst auf eine unterstützte Version oder wechseln Sie zu dieser.',
+    81: 'Der Dokumentenspeicher wurde aktualisiert und die Dokumente wurden verschoben. Der vorherige lokale Ordner konnte jedoch nicht geleert werden. Wenden Sie sich an den Support, bevor Sie zum lokalen Speicher zurückwechseln.',
   },
   pl_PL: {
     0: 'Broker zadań',
@@ -246,6 +250,8 @@ export default {
     77: 'Ustaw serwer, przez który Paperless-ngx wysyła e-maile: akcje e-mail w przepływach pracy, wysyłanie dokumentów e-mailem i resetowanie haseł.',
     78: 'Najpierw zainstaluj FileBrowser Quantum',
     79: 'Zaktualizowano przechowywanie dokumentów i przeniesiono istniejące dokumenty, ale nie udało się opróżnić poprzedniego folderu. Opróżnij go, zanim wybierzesz go ponownie.',
+    80: 'Najpierw zaktualizuj FileBrowser Quantum do obsługiwanej wersji lub przełącz się na nią.',
+    81: 'Zmieniono miejsce przechowywania i przeniesiono dokumenty, ale nie udało się opróżnić poprzedniego folderu lokalnego. Skontaktuj się z pomocą techniczną przed powrotem do przechowywania lokalnego.',
   },
   fr_FR: {
     0: 'File de tâches',
@@ -328,5 +334,7 @@ export default {
     77: 'Définit le serveur par lequel Paperless-ngx envoie les e-mails : actions E-mail des workflows, envoi de documents par e-mail et réinitialisation des mots de passe.',
     78: "Installez d'abord FileBrowser Quantum",
     79: "Stockage des documents mis à jour et documents existants déplacés, mais le dossier précédent n'a pas pu être vidé. Videz-le avant de le choisir à nouveau.",
+    80: "Passez d'abord à une version prise en charge de FileBrowser Quantum, par mise à jour ou en changeant d'implémentation.",
+    81: "Le stockage a été mis à jour et les documents ont été déplacés, mais l'ancien dossier local n'a pas pu être vidé. Contactez l'assistance avant de revenir au stockage local.",
   },
 } satisfies Record<string, LangDict>

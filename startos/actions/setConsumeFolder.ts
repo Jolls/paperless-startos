@@ -1,5 +1,7 @@
-import { T } from '@start9labs/start-sdk'
-import { dependencies, nextexplorerVersionRange } from '../dependencies'
+import {
+  requireFilebrowserQuantum,
+  withNextexplorerLocation,
+} from '../dependencies'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
@@ -80,36 +82,6 @@ export const inputSpec = InputSpec.of({
   }),
 })
 
-// add-location admits only a declared dependent, and the store must not name the location until it exists.
-export async function ensureNextexplorerLocation(
-  effects: T.Effects,
-  location: string,
-) {
-  if (!(await sdk.getInstalledPackages(effects)).includes('nextexplorer')) {
-    throw new Error(i18n('Install NextExplorer first'))
-  }
-  await effects.setDependencies({
-    dependencies: [
-      {
-        id: 'nextexplorer',
-        kind: 'exists',
-        versionRange: nextexplorerVersionRange,
-      },
-    ],
-  })
-  try {
-    await sdk.action.run({
-      effects,
-      packageId: 'nextexplorer',
-      actionId: 'add-location',
-      input: () => ({ name: location }),
-    })
-  } catch (e) {
-    await dependencies.init(effects)
-    throw e
-  }
-}
-
 export const setConsumeFolder = sdk.Action.withInput(
   'set-consume-folder',
 
@@ -129,27 +101,21 @@ export const setConsumeFolder = sdk.Action.withInput(
   async () => {
     const store = await storeJson.read().once()
     // A saved choice pre-fills its own fields; the other hub offers the nested defaults.
-    const subfolder =
-      store?.consumeSource === 'filebrowser'
-        ? store.filebrowserSubfolder
-        : newConsumeSubfolder
-    const location =
-      store?.consumeSource === 'nextexplorer'
-        ? store.nextexplorerLocation
-        : newConsumeLocation
-    const other = {
-      filebrowser: { subfolder },
-      nextexplorer: { location },
-    }
     return {
       recursive: store?.consumeRecursive ?? false,
       subdirsAsTags: store?.consumeSubdirsAsTags ?? false,
       source:
         store?.consumeSource === 'filebrowser'
-          ? { selection: 'filebrowser' as const, value: { subfolder }, other }
+          ? {
+              selection: 'filebrowser' as const,
+              value: { subfolder: store.filebrowserSubfolder },
+            }
           : store?.consumeSource === 'nextexplorer'
-            ? { selection: 'nextexplorer' as const, value: { location }, other }
-            : { selection: 'local' as const, value: {}, other },
+            ? {
+                selection: 'nextexplorer' as const,
+                value: { location: store.nextexplorerLocation },
+              }
+            : { selection: 'local' as const, value: {} },
     }
   },
 
@@ -165,11 +131,8 @@ export const setConsumeFolder = sdk.Action.withInput(
         input.source.selection === 'filebrowser'
           ? cleanFolder(input.source.value.subfolder)
           : ''
-      if (
-        input.source.selection === 'filebrowser' &&
-        !(await sdk.getInstalledPackages(effects)).includes('filebrowser')
-      ) {
-        throw new Error(i18n('Install FileBrowser Quantum first'))
+      if (input.source.selection === 'filebrowser') {
+        await requireFilebrowserQuantum(effects)
       }
       assertSeparateHubFolders(
         input.source.selection === 'filebrowser'
@@ -192,12 +155,13 @@ export const setConsumeFolder = sdk.Action.withInput(
 
     const location = cleanFolder(input.source.value.location)
     assertSeparateHubFolders({ source: 'nextexplorer', location }, mediaFolder)
-    await ensureNextexplorerLocation(effects, locationOf(location))
-    await storeJson.merge(effects, {
-      consumeSource: 'nextexplorer',
-      nextexplorerLocation: location,
-      ...subfolderOptions,
-    })
+    await withNextexplorerLocation(effects, locationOf(location), () =>
+      storeJson.merge(effects, {
+        consumeSource: 'nextexplorer',
+        nextexplorerLocation: location,
+        ...subfolderOptions,
+      }),
+    )
 
     return {
       version: '1',
