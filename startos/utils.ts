@@ -19,6 +19,8 @@ export const defaultConsumeLocation = 'Paperless'
 export const newConsumeSubfolder = 'paperless/consume'
 export const newConsumeLocation = 'Files/paperless/consume'
 export const defaultStorageSubfolder = 'paperless/documents'
+// Offered instead when the default sits inside the saved consume folder.
+export const fallbackStorageSubfolder = 'paperless-documents'
 export const defaultStorageLocation = 'Files/paperless/documents'
 export const mediaMountpoint = '/usr/src/paperless/media'
 export const exportMountpoint = '/usr/src/paperless/export'

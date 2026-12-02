@@ -161,18 +161,20 @@ Chooses where Paperless watches for new documents: the private `consume` subpath
 
 - **What it changes:** `consumeSource`, and `filebrowserSubfolder` or `nextexplorerLocation`, in the store.
 - **Cost:** a restart. The daemon reads both values reactively, mounts just the chosen subfolder of FileBrowser Quantum's volume when selected, and points `PAPERLESS_CONSUMPTION_DIR` at it; StartOS creates the subfolder if it is missing when it mounts it. The subfolder must name a folder inside the volume: the action refuses `..` and paths made only of `/` and `.`.
-- **Runnable at any status.** Selecting FileBrowser Quantum before it is installed is accepted, but Paperless then fails to start, since the volume it mounts is missing; the dependency warning says why. Install FileBrowser Quantum, then start Paperless.
+- **Runnable at any status.**
+- **FileBrowser Quantum:** refused unless FileBrowser Quantum is installed. If it is uninstalled later, Paperless fails to start, since the volume it mounts is missing; the dependency warning says why.
 - **NextExplorer:** refused unless NextExplorer is installed. The action declares the dependency, then runs NextExplorer's `add-location` itself (`access: 'dependent'`), which creates the location or accepts one that already exists, and writes the store only once that succeeds. A name NextExplorer rejects leaves the previous choice in place.
 - **Subfolders (opt-in):** _Watch Subfolders_ sets `PAPERLESS_CONSUMER_RECURSIVE`; without it Paperless ignores everything inside a subfolder of the consume folder. _Subfolders as Tags_ additionally sets `PAPERLESS_CONSUMER_SUBDIRS_AS_TAGS`, tagging each document with the names of the folders it came from, and has no effect unless the first is on. Both default off and are stored as `consumeRecursive` and `consumeSubdirsAsTags`.
 - **Repeat safety:** switching away keeps the last subfolder and location, so each is pre-filled if selected again. Files left in any folder are not moved.
 
 ### Set Document Storage
 
-Chooses where Paperless keeps its whole media root (originals, archive copies, thumbnails and `media.lock`): its own `media` subpath (the default), a subfolder of FileBrowser Quantum's data volume (default `paperless/documents`), or a NextExplorer path (default `Files/paperless/documents`, whose first folder is the location; the action runs `add-location` for it). The database, the search index and the secret key always stay on the `main` volume.
+Chooses where Paperless keeps its whole media root (originals, archive copies, thumbnails and `media.lock`): its own `media` subpath (the default), a subfolder of FileBrowser Quantum's data volume (default `paperless/documents`, or `paperless-documents` when that would sit inside the consume folder), or a NextExplorer path (default `Files/paperless/documents`, whose first folder is the location; the action runs `add-location` for it). The database, the search index and the secret key always stay on the `main` volume.
 
 - **What it changes:** `storageSource`, and `storageFilebrowserSubfolder` or `storageNextexplorerLocation`, in the store. The daemon mounts just that folder and sets `PAPERLESS_MEDIA_ROOT`; Check Document Integrity and Set Filename Format do the same.
 - **Runnable only while stopped.**
-- **Moves the media root.** A temporary container copies with `cp -a`, records the new location, then empties the old root. An empty source needs no copy. When the source holds files, a destination with files or symlinks is refused; only a regular `media.lock` is ignored. Inspection errors abort the switch. A failed copy empties the new root again and leaves the store unchanged; a failure while emptying the old root leaves the store pointing at the complete copy. Needs space for a second copy while it runs.
+- **Refused unless the chosen hub is installed.** A failed switch re-declares the dependencies from the saved choice.
+- **Moves the media root.** A temporary container copies with `cp -a`, records the new location, then empties the old root. An empty source needs no copy. When the source holds files, a destination with files or symlinks is refused; only a regular `media.lock` is ignored. Inspection errors abort the switch. A failed copy empties the new root again and leaves the store unchanged; if emptying the old root fails, the store already points at the complete copy, and the action still succeeds but asks the user to empty that folder before choosing it again. Needs space for a second copy while it runs.
 - **Folders must not overlap.** The new root cannot contain or sit inside the old one, and the consume and document folders on one hub must be separate and not nested.
 - **Backups split.** The `main` volume backup no longer contains the documents; they are in the hub's backup, and a restore needs both from around the same time. Check Document Integrity reports the gaps.
 - **Uninstalling or wiping the hub deletes the documents** while Paperless keeps their records. Review dependents before uninstalling.
@@ -181,7 +183,7 @@ Chooses where Paperless keeps its whole media root (originals, archive copies, t
 
 ### Set Filename Format
 
-Sets the template Paperless uses to name and arrange stored documents. The form offers presets (numbered; year/correspondent/title; correspondent/title; year/document type/title; document type/year/title) and Custom, which takes any template. Numbered, the default, is the empty template and gives names like `0000042.pdf`. The form pre-selects the preset equal to the saved format, or Custom otherwise.
+Sets the template Paperless uses to name and arrange stored documents. The form offers presets (numbered; date - title; year/correspondent/date - title; correspondent/date - title; year/document type/date - title; year/correspondent/title; correspondent/title; year/document type/title; document type/year/title) and Custom, which takes any template. Numbered, the default, is the empty template and gives names like `0000042.pdf`. The form pre-selects the preset equal to the saved format, or Custom otherwise.
 
 - **What it changes:** `filenameFormat` in the store, and the name and folder of every stored document, through Paperless's own `document_renamer`.
 - **Runnable only while stopped.** The rename runs in a temporary container beside a throwaway Redis, which the renamer needs, with no timeout.

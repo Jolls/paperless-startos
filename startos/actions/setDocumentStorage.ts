@@ -1,3 +1,4 @@
+import { dependencies } from '../dependencies'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
@@ -8,6 +9,7 @@ import {
   consumeFolderOf,
   defaultStorageLocation,
   defaultStorageSubfolder,
+  fallbackStorageSubfolder,
   foldersOverlap,
   HubFolder,
   hubMounts,
@@ -91,8 +93,16 @@ export const setDocumentStorage = sdk.Action.withInput(
 
   async () => {
     const store = await storeJson.read().once()
-    const subfolder =
+    const savedSubfolder =
       store?.storageFilebrowserSubfolder ?? defaultStorageSubfolder
+    const subfolder =
+      store?.storageSource !== 'filebrowser' &&
+      foldersOverlap(store ? consumeFolderOf(store) : null, {
+        source: 'filebrowser',
+        subfolder: savedSubfolder,
+      })
+        ? fallbackStorageSubfolder
+        : savedSubfolder
     const location =
       store?.storageNextexplorerLocation ?? defaultStorageLocation
     const other = {
@@ -134,6 +144,12 @@ export const setDocumentStorage = sdk.Action.withInput(
         ),
       )
     }
+    if (
+      to?.source === 'filebrowser' &&
+      !(await sdk.getInstalledPackages(effects)).includes('filebrowser')
+    ) {
+      throw new Error(i18n('Install FileBrowser Quantum first'))
+    }
     if (to?.source === 'nextexplorer') {
       await ensureNextexplorerLocation(effects, locationOf(to.location))
     }
@@ -149,17 +165,28 @@ export const setDocumentStorage = sdk.Action.withInput(
           : {}),
       })
 
-    const moved = unchanged
-      ? false
-      : await moveMediaRoot(effects, from, to, writeStore)
-    if (!moved) await writeStore()
+    let moved: Moved
+    try {
+      moved = unchanged
+        ? 'none'
+        : await moveMediaRoot(effects, from, to, writeStore)
+      if (moved === 'none') await writeStore()
+    } catch (e) {
+      await dependencies.init(effects)
+      throw e
+    }
 
     return {
       version: '1',
       title: i18n('Document Storage Set'),
-      message: moved
-        ? i18n('Document storage updated and existing documents moved.')
-        : i18n('Document storage updated.'),
+      message:
+        moved === 'moved'
+          ? i18n('Document storage updated and existing documents moved.')
+          : moved === 'leftover'
+            ? i18n(
+                'Document storage updated and existing documents moved, but the previous folder could not be emptied. Empty it before choosing it again.',
+              )
+            : i18n('Document storage updated.'),
       result: null,
     }
   },
@@ -204,13 +231,20 @@ async function moveMediaRoot(
           ),
         )
       }
-      if (outcome !== 'copied') return false
+      if (outcome !== 'copied') return 'none'
       await writeStore()
-      await sub.execFail(
-        ['find', mediaRoot(from), '-mindepth', '1', '-delete'],
-        { timeout: null },
-      )
-      return true
+      try {
+        await sub.execFail(
+          ['find', mediaRoot(from), '-mindepth', '1', '-delete'],
+          { timeout: null },
+        )
+      } catch (error) {
+        console.warn('Could not empty the previous media root:', error)
+        return 'leftover'
+      }
+      return 'moved'
     },
   )
 }
+
+type Moved = 'none' | 'moved' | 'leftover'

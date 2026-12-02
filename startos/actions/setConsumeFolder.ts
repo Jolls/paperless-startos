@@ -165,6 +165,12 @@ export const setConsumeFolder = sdk.Action.withInput(
         input.source.selection === 'filebrowser'
           ? cleanFolder(input.source.value.subfolder)
           : ''
+      if (
+        input.source.selection === 'filebrowser' &&
+        !(await sdk.getInstalledPackages(effects)).includes('filebrowser')
+      ) {
+        throw new Error(i18n('Install FileBrowser Quantum first'))
+      }
       assertSeparateHubFolders(
         input.source.selection === 'filebrowser'
           ? { source: 'filebrowser', subfolder }

@@ -92,6 +92,8 @@ const dict = {
   'Document storage updated and existing documents moved.': 73,
   'The new document folder cannot be inside the current one, or contain it.': 74,
   'The new document folder already holds documents, and so does the current one. Choose an empty folder.': 75,
+  'Install FileBrowser Quantum first': 78,
+  'Document storage updated and existing documents moved, but the previous folder could not be emptied. Empty it before choosing it again.': 79,
 
   // actions/manageSmtp.ts
   'Configure SMTP': 76,
