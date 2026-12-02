@@ -22,7 +22,8 @@ const filebrowser = sdk.Dependency.optional('filebrowser', {
     (await storeJson
       .read(
         (s) =>
-          s.consumeSource === 'filebrowser' || s.storageSource === 'filebrowser',
+          s.consumeSource === 'filebrowser' ||
+          s.storageSource === 'filebrowser',
       )
       .const(effects)) === true,
 })
