@@ -45,7 +45,7 @@ export const dependencies = sdk.Dependencies.of()
 
 const filebrowserRange = VersionRange.parse(filebrowser.base.versionRange)
 
-export async function requireFilebrowserQuantum(effects: T.Effects) {
+export async function requireFilebrowserCopyTarget(effects: T.Effects) {
   const manifest = await sdk.getServiceManifest(effects, filebrowser.id).once()
   if (!manifest) throw new Error(i18n('Install FileBrowser Quantum first'))
   const versions = [manifest.version, ...(manifest.satisfies ?? [])]

@@ -30,11 +30,11 @@ const dict = {
 
   // actions/setConsumeFolder.ts
   'Consume Folder': 17,
-  'Where Paperless-ngx watches for new documents. Anything placed there is imported and then deleted.\n- Private (web upload only): a folder no other service can reach; add documents through the web interface, email or the API.\n- FileBrowser Quantum: a folder in FileBrowser Quantum that you can drop documents into. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer that you can drop documents into. NextExplorer must be installed.': 18,
+  'Where Paperless-ngx watches for new documents. Anything placed there is imported and then deleted.\n- Private (web upload only): a folder no other service can reach; add documents through the web interface, email or the API.\n- FileBrowser Quantum: a folder in FileBrowser Quantum that you can drop documents into. Install FileBrowser Quantum before starting Paperless-ngx.\n- NextExplorer: a location in NextExplorer that you can drop documents into. NextExplorer must be installed.': 18,
   'Private (web upload only)': 19,
   'FileBrowser Quantum': 20,
   'FileBrowser Quantum Subfolder': 21,
-  'Folder inside FileBrowser Quantum that Paperless-ngx watches. Created automatically; FileBrowser Quantum must be installed.': 22,
+  'Folder inside FileBrowser Quantum that Paperless-ngx watches. Created automatically.': 22,
   'Set Consume Folder': 23,
   'Choose where Paperless-ngx watches for new documents: a private folder, or a folder in FileBrowser Quantum or NextExplorer you can drop files into.': 24,
   NextExplorer: 25,
@@ -62,9 +62,9 @@ const dict = {
 
   // actions/setDocumentStorage.ts
   'Document Storage': 45,
-  'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.': 46,
+  'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. Install FileBrowser Quantum before moving existing documents to it.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.': 46,
   'Local (default)': 47,
-  'Folder inside FileBrowser Quantum that holds the documents. Created automatically; FileBrowser Quantum must be installed. Use a folder no one else writes to.': 48,
+  'Folder inside FileBrowser Quantum that holds the documents. Created automatically. Use a folder no one else writes to.': 48,
   'Path in NextExplorer that holds the documents. Its first folder is the NextExplorer location, such as Files, and is added to NextExplorer if it does not exist; NextExplorer must be installed. Use a folder no one else writes to.': 49,
   'Set Document Storage': 50,
   'Choose where Paperless-ngx keeps its documents: on its own volume, or in a folder in FileBrowser Quantum or NextExplorer where you can browse them.': 51,

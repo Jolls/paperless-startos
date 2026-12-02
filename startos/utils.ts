@@ -101,33 +101,38 @@ export const hubPath = (folder: NonNullable<HubFolder>) =>
     ? `${filebrowserMountpoint}/${folder.subfolder}`
     : `${nextexplorerMountpoint}/${folder.location}`
 
+const addHubMount = (mounts: typeof paperlessMounts, folder: HubFolder) => {
+  if (folder?.source === 'filebrowser') {
+    return mounts.mountDependency<typeof filebrowserManifest>({
+      dependencyId: 'filebrowser',
+      volumeId: 'data',
+      subpath: folder.subfolder,
+      mountpoint: hubPath(folder),
+      readonly: false,
+    })
+  }
+  if (folder?.source === 'nextexplorer') {
+    return mounts.mountDependency<typeof nextexplorerManifest>({
+      dependencyId: 'nextexplorer',
+      volumeId: 'data',
+      subpath: folder.location,
+      mountpoint: hubPath(folder),
+      readonly: false,
+    })
+  }
+  return mounts
+}
+
+export const hubFolderMounts = (folder: NonNullable<HubFolder>) =>
+  addHubMount(sdk.Mounts.of(), folder)
+
 export const hubMounts = (...folders: HubFolder[]) => {
   for (const [index, folder] of folders.entries()) {
     for (const other of folders.slice(index + 1)) {
       assertSeparateHubFolders(folder, other)
     }
   }
-  let mounts = paperlessMounts
-  for (const folder of folders) {
-    if (folder?.source === 'filebrowser') {
-      mounts = mounts.mountDependency<typeof filebrowserManifest>({
-        dependencyId: 'filebrowser',
-        volumeId: 'data',
-        subpath: folder.subfolder,
-        mountpoint: hubPath(folder),
-        readonly: false,
-      })
-    } else if (folder?.source === 'nextexplorer') {
-      mounts = mounts.mountDependency<typeof nextexplorerManifest>({
-        dependencyId: 'nextexplorer',
-        volumeId: 'data',
-        subpath: folder.location,
-        mountpoint: hubPath(folder),
-        readonly: false,
-      })
-    }
-  }
-  return mounts
+  return folders.reduce(addHubMount, paperlessMounts)
 }
 
 export const mediaRoot = (media: HubFolder) =>

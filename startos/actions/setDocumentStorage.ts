@@ -1,6 +1,6 @@
 import { T } from '@start9labs/start-sdk'
 import {
-  requireFilebrowserQuantum,
+  requireFilebrowserCopyTarget,
   withNextexplorerLocation,
 } from '../dependencies'
 import { storeJson, type StoreShape } from '../fileModels/store.json'
@@ -15,6 +15,7 @@ import {
   fallbackStorageSubfolder,
   foldersOverlap,
   HubFolder,
+  hubFolderMounts,
   hubMounts,
   locationOf,
   mediaFolderOf,
@@ -33,7 +34,7 @@ function inputSpec(
     source: Value.union({
       name: i18n('Document Storage'),
       description: i18n(
-        'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.',
+        'Where Paperless-ngx keeps its documents: originals, archive copies and thumbnails. The database always stays local.\n- Local (default): on the Paperless-ngx volume, included in its backup.\n- FileBrowser Quantum: a folder in FileBrowser Quantum, so you can browse the documents there. Install FileBrowser Quantum before moving existing documents to it.\n- NextExplorer: a location in NextExplorer, so you can browse the documents there. NextExplorer must be installed.',
       ),
       default: source,
       variants: Variants.of({
@@ -47,7 +48,7 @@ function inputSpec(
             subfolder: Value.text({
               name: i18n('FileBrowser Quantum Subfolder'),
               description: i18n(
-                'Folder inside FileBrowser Quantum that holds the documents. Created automatically; FileBrowser Quantum must be installed. Use a folder no one else writes to.',
+                'Folder inside FileBrowser Quantum that holds the documents. Created automatically. Use a folder no one else writes to.',
               ),
               default: subfolder,
               required: true,
@@ -150,7 +151,6 @@ export const setDocumentStorage = sdk.Action.withInput(
         ),
       )
     }
-    if (to?.source === 'filebrowser') await requireFilebrowserQuantum(effects)
 
     const writeStore = () =>
       storeJson.merge(effects, {
@@ -196,17 +196,18 @@ export const setDocumentStorage = sdk.Action.withInput(
   },
 )
 
-const copyScript = `
+const mediaEntriesFn = `
+media_entries() (
+  cd "$1" || exit 1
+  find . -mindepth 1 ! -type d ! '(' -path './media.lock' -type f ')' -print -quit
+)
+`
+
+const copyScript = `${mediaEntriesFn}
 src=$1 dst=$2
-media_entries() {
-  find "$1" -mindepth 1 ! -type d ! '(' -path "$1/media.lock" -type f ')' -print -quit
-}
-src_entries=$(media_entries "$src") || exit 1
-[ -n "$src_entries" ] || { echo empty; exit 0; }
 dst_entries=$(media_entries "$dst") || exit 1
 [ -z "$dst_entries" ] || { echo occupied; exit 0; }
 cp -a "$src"/. "$dst"/ || { find "$dst" -mindepth 1 -delete; exit 1; }
-echo copied
 `
 
 // Copies the media root, records the new location, then empties the old root,
@@ -217,31 +218,40 @@ async function moveMediaRoot(
   to: HubFolder,
   writeStore: () => Promise<unknown>,
 ) {
+  const src = mediaRoot(from)
+  const dst = mediaRoot(to)
   return sdk.SubContainer.withTemp(
     effects,
     { imageId: 'paperless' },
-    hubMounts(from, to),
+    hubMounts(from),
     'set-document-storage',
     async (sub) => {
-      const res = await sub.execFail(
-        ['sh', '-c', copyScript, 'sh', mediaRoot(from), mediaRoot(to)],
+      // A FileBrowser choice without a copy may declare a missing dependency.
+      const { stdout: entries } = await sub.execFail(
+        ['sh', '-c', `${mediaEntriesFn}media_entries "$1"`, 'sh', src],
         { timeout: null },
       )
-      const outcome = res.stdout.toString().trim()
-      if (outcome === 'occupied') {
+      if (entries.length === 0) return 'none'
+      if (to?.source === 'filebrowser') {
+        await requireFilebrowserCopyTarget(effects)
+      }
+      if (to) await sub.mount(hubFolderMounts(to))
+      const copy = await sub.execFail(
+        ['sh', '-c', copyScript, 'sh', src, dst],
+        { timeout: null },
+      )
+      if (copy.stdout.toString().trim() === 'occupied') {
         throw new Error(
           i18n(
             'The new document folder already holds documents, and so does the current one. Choose an empty folder.',
           ),
         )
       }
-      if (outcome !== 'copied') return 'none'
       await writeStore()
       try {
-        await sub.execFail(
-          ['find', mediaRoot(from), '-mindepth', '1', '-delete'],
-          { timeout: null },
-        )
+        await sub.execFail(['find', src, '-mindepth', '1', '-delete'], {
+          timeout: null,
+        })
       } catch (error) {
         console.warn('Could not empty the previous media root:', error)
         return 'leftover'
