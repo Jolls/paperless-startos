@@ -1,5 +1,4 @@
-import { T } from '@start9labs/start-sdk'
-import { dependencies, nextexplorerVersionRange } from '../dependencies'
+import { withNextexplorerLocation } from '../dependencies'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
@@ -18,7 +17,7 @@ export const inputSpec = InputSpec.of({
   source: Value.union({
     name: i18n('Consume Folder'),
     description: i18n(
-      'Where Paperless-ngx watches for new documents. Anything placed there is imported and then deleted.\n- Private (web upload only): a folder no other service can reach; add documents through the web interface, email or the API.\n- FileBrowser Quantum: a folder in FileBrowser Quantum that you can drop documents into. FileBrowser Quantum must be installed.\n- NextExplorer: a location in NextExplorer that you can drop documents into. NextExplorer must be installed.',
+      'Where Paperless-ngx watches for new documents. Anything placed there is imported and then deleted.\n- Private (web upload only): a folder no other service can reach; add documents through the web interface, email or the API.\n- FileBrowser Quantum: a folder in FileBrowser Quantum that you can drop documents into. Install FileBrowser Quantum before starting Paperless-ngx.\n- NextExplorer: a location in NextExplorer that you can drop documents into. NextExplorer must be installed.',
     ),
     default: 'local',
     variants: Variants.of({
@@ -32,7 +31,7 @@ export const inputSpec = InputSpec.of({
           subfolder: Value.text({
             name: i18n('FileBrowser Quantum Subfolder'),
             description: i18n(
-              'Folder inside FileBrowser Quantum that Paperless-ngx watches. Created automatically; FileBrowser Quantum must be installed.',
+              'Folder inside FileBrowser Quantum that Paperless-ngx watches. Created automatically.',
             ),
             default: newConsumeSubfolder,
             required: true,
@@ -80,36 +79,6 @@ export const inputSpec = InputSpec.of({
   }),
 })
 
-// add-location admits only a declared dependent, and the store must not name the location until it exists.
-export async function ensureNextexplorerLocation(
-  effects: T.Effects,
-  location: string,
-) {
-  if (!(await sdk.getInstalledPackages(effects)).includes('nextexplorer')) {
-    throw new Error(i18n('Install NextExplorer first'))
-  }
-  await effects.setDependencies({
-    dependencies: [
-      {
-        id: 'nextexplorer',
-        kind: 'exists',
-        versionRange: nextexplorerVersionRange,
-      },
-    ],
-  })
-  try {
-    await sdk.action.run({
-      effects,
-      packageId: 'nextexplorer',
-      actionId: 'add-location',
-      input: () => ({ name: location }),
-    })
-  } catch (e) {
-    await dependencies.init(effects)
-    throw e
-  }
-}
-
 export const setConsumeFolder = sdk.Action.withInput(
   'set-consume-folder',
 
@@ -129,27 +98,21 @@ export const setConsumeFolder = sdk.Action.withInput(
   async () => {
     const store = await storeJson.read().once()
     // A saved choice pre-fills its own fields; the other hub offers the nested defaults.
-    const subfolder =
-      store?.consumeSource === 'filebrowser'
-        ? store.filebrowserSubfolder
-        : newConsumeSubfolder
-    const location =
-      store?.consumeSource === 'nextexplorer'
-        ? store.nextexplorerLocation
-        : newConsumeLocation
-    const other = {
-      filebrowser: { subfolder },
-      nextexplorer: { location },
-    }
     return {
       recursive: store?.consumeRecursive ?? false,
       subdirsAsTags: store?.consumeSubdirsAsTags ?? false,
       source:
         store?.consumeSource === 'filebrowser'
-          ? { selection: 'filebrowser' as const, value: { subfolder }, other }
+          ? {
+              selection: 'filebrowser' as const,
+              value: { subfolder: store.filebrowserSubfolder },
+            }
           : store?.consumeSource === 'nextexplorer'
-            ? { selection: 'nextexplorer' as const, value: { location }, other }
-            : { selection: 'local' as const, value: {}, other },
+            ? {
+                selection: 'nextexplorer' as const,
+                value: { location: store.nextexplorerLocation },
+              }
+            : { selection: 'local' as const, value: {} },
     }
   },
 
@@ -186,12 +149,13 @@ export const setConsumeFolder = sdk.Action.withInput(
 
     const location = cleanFolder(input.source.value.location)
     assertSeparateHubFolders({ source: 'nextexplorer', location }, mediaFolder)
-    await ensureNextexplorerLocation(effects, locationOf(location))
-    await storeJson.merge(effects, {
-      consumeSource: 'nextexplorer',
-      nextexplorerLocation: location,
-      ...subfolderOptions,
-    })
+    await withNextexplorerLocation(effects, locationOf(location), () =>
+      storeJson.merge(effects, {
+        consumeSource: 'nextexplorer',
+        nextexplorerLocation: location,
+        ...subfolderOptions,
+      }),
+    )
 
     return {
       version: '1',
