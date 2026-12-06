@@ -182,59 +182,11 @@ export const locationOf = (path: string) => path.split('/')[0]
 export const ocrLanguageCodes = ['eng', 'deu', 'fra', 'ita', 'spa'] as const
 export type OcrLanguage = (typeof ocrLanguageCodes)[number]
 
-// Paperless splits a cron value on single spaces into exactly five fields.
-export const normalizeCron = (raw: string) => raw.trim().split(/\s+/).join(' ')
+export const timeZoneEnv = (timeZone: string) => ({
+  PAPERLESS_TIME_ZONE: timeZone,
+})
 
-// Celery's crontab ranges for minute, hour, day of month, month and day of
-// week. A field Celery rejects stops Paperless from starting.
-const cronRanges = [
-  [0, 59],
-  [0, 23],
-  [1, 31],
-  [1, 12],
-  [0, 6],
-] as const
-
-// Celery also accepts month and weekday names.
-const months = 'jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
-const weekdays = 'sun mon tue wed thu fri sat'.split(' ')
-
-const cronValue = (v: string, field: number) => {
-  if (/^\d+$/.test(v)) return Number(v)
-  const name = v.toLowerCase()
-  if (field === 3 && months.includes(name)) return months.indexOf(name) + 1
-  if (field === 4 && weekdays.includes(name)) return weekdays.indexOf(name)
-  return null
-}
-
-// Each comma-separated part is *, a value, or a range, optionally with /step.
-const validCronPart = (part: string, field: number) => {
-  const [min, max] = cronRanges[field]
-  const inRange = (v: string) => {
-    const n = cronValue(v, field)
-    return n !== null && n >= min && n <= max
-  }
-  const [range, step, ...rest] = part.split('/')
-  if (rest.length || (step !== undefined && !/^[1-9]\d*$/.test(step))) {
-    return false
-  }
-  if (range === '*') return true
-  const [from, to, ...more] = range.split('-')
-  return !more.length && inRange(from) && (to === undefined || inRange(to))
-}
-
-export const isValidCron = (cron: string) => {
-  const fields = cron.split(' ')
-  return (
-    fields.length === 5 &&
-    fields.every((field, i) =>
-      field.split(',').every((part) => validCronPart(part, i)),
-    )
-  )
-}
-
-// Settings passed straight through as environment. The polling interval and
-// task schedules are left unset at Paperless's default.
+// Unset polling and cron variables preserve Paperless's defaults.
 export const settingsEnvOf = (s: {
   ocrLanguages: OcrLanguage[]
   timeZone: string
@@ -244,7 +196,7 @@ export const settingsEnvOf = (s: {
   llmIndexTaskCron: string
 }): Record<string, string> => ({
   PAPERLESS_OCR_LANGUAGE: s.ocrLanguages.join('+'),
-  PAPERLESS_TIME_ZONE: s.timeZone,
+  ...timeZoneEnv(s.timeZone),
   PAPERLESS_DATE_ORDER: s.dateOrder,
   ...(s.consumePollingInterval > 0
     ? { PAPERLESS_CONSUMER_POLLING_INTERVAL: `${s.consumePollingInterval}` }

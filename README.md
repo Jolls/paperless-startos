@@ -215,7 +215,7 @@ Sets how Paperless reads documents and when two of its scheduled tasks run. One 
   - _Date Order_ becomes `PAPERLESS_DATE_ORDER`: `DMY` (Paperless's default), `MDY` or `YMD`.
 - **Scheduled Tasks:**
   - _Mail Fetch_ sets `PAPERLESS_EMAIL_TASK_CRON`. _AI Index Update_ sets `PAPERLESS_LLM_INDEX_TASK_CRON`.
-  - Each offers three choices. _Default_ leaves the variable unset: mail fetch then runs every 10 minutes at a minute offset derived from the secret key, and the AI index update runs daily at 02:10. _Disabled_ sets `disable`. _Custom schedule_ takes a five-field cron expression, saved with its whitespace collapsed to single spaces, because Paperless splits the value on single spaces. Each field is checked against Celery's ranges (minute 0–59, hour 0–23, day 1–31, month 1–12 or `jan`–`dec`, weekday 0–6 or `sun`–`sat`), because a field Celery rejects stops Paperless from starting.
+  - Each offers three choices. _Default_ leaves the variable unset: mail fetch then runs every 10 minutes at a minute offset derived from the secret key, and the AI index update runs daily at 02:10. _Disabled_ sets `disable`. _Custom schedule_ takes a five-field cron expression (minute, hour, day of month, month, day of week). The action uses the image's Celery to parse each custom schedule and check that it has a next run. If either schedule fails, the action saves none of the changes.
   - Mail fetch reads only accounts set up in Paperless's own Settings → Mail. Sending mail is Configure SMTP.
 - **What it changes:** the processing and schedule keys in the store.
 - **Cost:** a restart.

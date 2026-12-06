@@ -1,14 +1,9 @@
-import { ISB } from '@start9labs/start-sdk'
+import { ISB, T } from '@start9labs/start-sdk'
 import { storeJson } from '../fileModels/store.json'
 import { i18n } from '../i18n'
 import { sdk } from '../sdk'
 import { isTimeZone, timeZoneRegions } from '../timeZones'
-import {
-  isValidCron,
-  normalizeCron,
-  OcrLanguage,
-  ocrLanguageCodes,
-} from '../utils'
+import { OcrLanguage, ocrLanguageCodes } from '../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -66,22 +61,46 @@ const timeZoneChoice = (timeZone: string) => {
       }
 }
 
-const cronSpec = (placeholder: string) =>
-  InputSpec.of({
-    cron: Value.text({
-      name: i18n('Cron Schedule'),
-      description: i18n(
-        'Five crontab fields separated by spaces: minute, hour, day of month, month, day of week. "30 7 * * *" runs at 07:30 every day. Times are in the time zone above.',
-      ),
-      default: null,
-      required: true,
-      placeholder,
-      patterns: [
-        {
-          regex: '^\\s*\\S+(\\s+\\S+){4}\\s*$',
-          description: i18n('Must be five cron fields separated by spaces'),
-        },
-      ],
+const scheduleInput = ({
+  name,
+  description,
+  defaultName,
+  placeholder,
+}: {
+  name: string
+  description: string
+  defaultName: string
+  placeholder: string
+}) =>
+  Value.union({
+    name,
+    description,
+    default: 'default',
+    variants: Variants.of({
+      default: { name: defaultName, spec: InputSpec.of({}) },
+      disabled: { name: i18n('Disabled'), spec: InputSpec.of({}) },
+      custom: {
+        name: i18n('Custom schedule'),
+        spec: InputSpec.of({
+          cron: Value.text({
+            name: i18n('Cron Schedule'),
+            description: i18n(
+              'Five crontab fields separated by spaces: minute, hour, day of month, month, day of week. "30 7 * * *" runs at 07:30 every day. Times are in the time zone above.',
+            ),
+            default: null,
+            required: true,
+            placeholder,
+            patterns: [
+              {
+                regex: '^\\s*\\S+(\\s+\\S+){4}\\s*$',
+                description: i18n(
+                  'Must be five cron fields separated by spaces',
+                ),
+              },
+            ],
+          }),
+        }),
+      },
     }),
   })
 
@@ -130,69 +149,77 @@ export const inputSpec = InputSpec.of({
   schedules: Value.object(
     { name: i18n('Scheduled Tasks') },
     InputSpec.of({
-      mailFetch: Value.union({
+      mailFetch: scheduleInput({
         name: i18n('Mail Fetch'),
         description: i18n(
           'When Paperless-ngx checks the mail accounts set up in its web interface for documents. Disable it if you have none. Sending mail is set with Configure SMTP.',
         ),
-        default: 'default',
-        variants: Variants.of({
-          default: {
-            name: i18n('Every 10 minutes (default)'),
-            spec: InputSpec.of({}),
-          },
-          disabled: { name: i18n('Disabled'), spec: InputSpec.of({}) },
-          custom: {
-            name: i18n('Custom schedule'),
-            spec: cronSpec('*/30 * * * *'),
-          },
-        }),
+        defaultName: i18n('Every 10 minutes (default)'),
+        placeholder: '*/30 * * * *',
       }),
-      aiIndex: Value.union({
+      aiIndex: scheduleInput({
         name: i18n('AI Index Update'),
         description: i18n(
           'When Paperless-ngx updates the AI index of your documents. It runs only while AI features are enabled in Paperless-ngx, and the AI backend must be reachable at that time.',
         ),
-        default: 'default',
-        variants: Variants.of({
-          default: {
-            name: i18n('Daily at 02:10 (default)'),
-            spec: InputSpec.of({}),
-          },
-          disabled: { name: i18n('Disabled'), spec: InputSpec.of({}) },
-          custom: {
-            name: i18n('Custom schedule'),
-            spec: cronSpec('10 19 * * *'),
-          },
-        }),
+        defaultName: i18n('Daily at 02:10 (default)'),
+        placeholder: '10 19 * * *',
       }),
     }),
   ),
 })
 
-type Schedule =
-  | { selection: 'default'; value: Record<string, never> }
-  | { selection: 'disabled'; value: Record<string, never> }
-  | { selection: 'custom'; value: { cron: string } }
+type Schedule = ReturnType<typeof scheduleInput>['_TYPE']
+const disabledCron = 'disable'
 
-const scheduleOf = (cron: string): Schedule =>
-  !cron
-    ? { selection: 'default', value: {} }
-    : cron === 'disable'
-      ? { selection: 'disabled', value: {} }
-      : { selection: 'custom', value: { cron } }
+const scheduleOf = (cron: string): Schedule => {
+  if (!cron) return { selection: 'default', value: {} }
+  if (cron === disabledCron) return { selection: 'disabled', value: {} }
+  return { selection: 'custom', value: { cron } }
+}
 
-const cronOf = (schedule: {
-  selection: string
-  value: { cron?: string | null }
-}) => {
-  if (schedule.selection === 'disabled') return 'disable'
-  if (schedule.selection !== 'custom') return ''
-  const cron = normalizeCron(schedule.value.cron ?? '')
-  if (!isValidCron(cron)) {
-    throw new Error(i18n('Invalid cron schedule: ${cron}', { cron }))
-  }
+const invalidCron = (cron: string) =>
+  new Error(i18n('Invalid cron schedule: ${cron}', { cron }))
+
+const cronOf = (schedule: Schedule) => {
+  if (schedule.selection === 'disabled') return disabledCron
+  if (schedule.selection === 'default') return ''
+  const cron = schedule.value.cron.trim().replace(/\s+/g, ' ')
+  if (!cron) throw invalidCron(cron)
   return cron
+}
+
+const checkCrons = `
+import sys
+from celery.schedules import ParseException, crontab
+
+for cron in sys.argv[1:]:
+    try:
+        schedule = crontab.from_string(cron)
+        schedule.remaining_estimate(schedule.now())
+    except (ParseException, ValueError, RuntimeError):
+        print(cron)
+        break
+`
+
+const validateCrons = async (effects: T.Effects, crons: string[]) => {
+  const customCrons = crons.filter((cron) => cron && cron !== disabledCron)
+  if (!customCrons.length) return
+
+  await sdk.SubContainer.withTemp(
+    effects,
+    { imageId: 'paperless' },
+    null,
+    'validate-schedules',
+    async (sub) => {
+      const { stdout } = await sub.execFail(
+        ['python3', '-c', checkCrons, ...customCrons],
+        { user: 'paperless' },
+      )
+      const invalid = stdout.toString().trim()
+      if (invalid) throw invalidCron(invalid)
+    },
+  )
 }
 
 export const setProcessing = sdk.Action.withInput(
@@ -236,11 +263,13 @@ export const setProcessing = sdk.Action.withInput(
     if (!isTimeZone(timeZone)) {
       throw new Error(i18n('Unknown time zone: ${timeZone}', { timeZone }))
     }
-    const primary = localization.ocrLanguage as OcrLanguage
+    const primary = localization.ocrLanguage
     const extra = ocrLanguageCodes.filter(
       (code) =>
         code !== primary && localization.extraOcrLanguages.includes(code),
     )
+    // An invalid custom schedule leaves all saved settings unchanged.
+    await validateCrons(effects, [emailTaskCron, llmIndexTaskCron])
     await storeJson.merge(effects, {
       ocrLanguages: [primary, ...extra],
       timeZone,
